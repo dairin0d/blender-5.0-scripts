@@ -1230,6 +1230,8 @@ class AddonManager:
             show_add = ('ADD' in options)
             show_reset = ('RESET' in options)
             show_edit = ('EDIT' in options)
+            show_import = ('IMPORT' in options)
+            show_export = ('EXPORT' in options)
             has_apply = hasattr(preset_cls, "apply")
             
             op_prefix = f"{self.module_id.lower()}.{preset_cls.__name__.lower()}"
@@ -1335,7 +1337,7 @@ class AddonManager:
                 col = layout.column(align=True)
                 #col.alignment = 'LEFT'
                 
-                if selector_title or show_reset or show_add:
+                if selector_title or show_reset or show_add or show_import:
                     if not (selector_title or show_reset):
                         row_title = None
                         row_add = col
@@ -1349,6 +1351,8 @@ class AddonManager:
                     if show_reset: row_title.operator(preset_cls.op_reset, text="", icon='RECOVER_LAST')
                     if selector_title: row_title.label(text=selector_title)
                     
+                    if show_import: row_title.operator(preset_cls.op_import, text="", icon='IMPORT')
+                    
                     if show_add:
                         op = row_add.operator(preset_cls.op_add, text="", icon='ADD') # PRESET_NEW ?
                         if hasattr(op, "id"): op.id = ""
@@ -1358,6 +1362,15 @@ class AddonManager:
                     row = col.row(align=True)
                     
                     name = getattr(preset, "name", preset.id)
+                    
+                    if preset_manager.sorting == 'NONE':
+                        op = row.operator(preset_cls.op_move, text="", icon='TRIA_UP')
+                        op.id = preset.id
+                        op.direction = -1
+                        
+                        op = row.operator(preset_cls.op_move, text="", icon='TRIA_DOWN')
+                        op.id = preset.id
+                        op.direction = 1
                     
                     if has_apply:
                         row2 = row.row(align=True)
@@ -1377,14 +1390,9 @@ class AddonManager:
                         if hasattr(op, "id"): op.id = preset.id
                         OpEditMixin.setup_operator(op, preset, context)
                     
-                    if preset_manager.sorting == 'NONE':
-                        op = row.operator(preset_cls.op_move, text="", icon='TRIA_UP')
+                    if show_export:
+                        op = row.operator(preset_cls.op_export, text="", icon='EXPORT')
                         op.id = preset.id
-                        op.direction = -1
-                        
-                        op = row.operator(preset_cls.op_move, text="", icon='TRIA_DOWN')
-                        op.id = preset.id
-                        op.direction = 1
                     
                     op = row.operator(preset_cls.op_delete, text="", icon='X')
                     op.id = preset.id
@@ -1485,7 +1493,7 @@ class AddonManager:
                 op_idname = BpyOp.convert(btn_op.rna_type.identifier, py=True)
                 if op_idname.startswith(op_prefix):
                     layout.separator()
-                    op = layout.operator(preset_cls.op_import)
+                    layout.operator(preset_cls.op_import)
                     op = layout.operator(preset_cls.op_export)
                     op.id = getattr(btn_op, "id", "")
             
