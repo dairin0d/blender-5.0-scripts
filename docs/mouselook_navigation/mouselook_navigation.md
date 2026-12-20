@@ -82,6 +82,7 @@ The addon attempts to provide better usability and customization of basic 3D vie
     * *Z-buffer* - renders the viewport to a depth buffer
   * **Object modes** - in which object modes geometry detection should be used
   * **Radius** - distance (in pixels) to the nearest geometry, above which ZBrush navigation is allowed
+  * **Overrides** - in this panel, an override of geometry detection method for specific object modes can be specified
 * **Orbit snap** (options for angle snapping during orbiting)
   * **Projection** - if Blender's *Auto Perspective* preference is enabled, orbit snapping would switch the view to Orthographic or Perspective mode
     * *Don't change projection* - stay in the original projection mode
