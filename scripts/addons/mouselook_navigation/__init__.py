@@ -19,7 +19,7 @@
 bl_info = {
     "name": "Mouselook Navigation",
     "author": "dairin0d, moth3r",
-    "version": (1, 11, 1),
+    "version": (1, 12, 0),
     "blender": (5, 0, 0),
     "location": "View3D > orbit/pan/dolly/zoom/fly/walk",
     "description": "Provides extra 3D view navigation options (ZBrush mode) and customizability",
@@ -1130,11 +1130,13 @@ class MouselookNavigation:
         is_sculpt_mesh = (context.mode == 'SCULPT')
         is_dyntopo = False
         
-        ignore_raycast = (context.mode not in settings.raycast_modes) or (settings.zbrush_method == 'NONE')
+        zbrush_method = settings.get_zbrush_method(context)
+        
+        ignore_raycast = (context.mode not in settings.raycast_modes) or (zbrush_method == 'NONE')
         use_raycast = (not ignore_raycast) and (self.use_origin_mouse or self.use_origin_mouse_last or (self.zbrush_mode != 'NONE'))
         
         # If a mesh has face data, Blender will automatically disable dyntopo on re-entering sculpt mode
-        if is_sculpt_mesh and use_raycast and (settings.zbrush_method != 'ZBUFFER'):
+        if is_sculpt_mesh and use_raycast and (zbrush_method != 'ZBUFFER'):
             is_dyntopo = context.object.use_dynamic_topology_sculpting
             if is_dyntopo: bpy.ops.sculpt.dynamic_topology_toggle()
         
@@ -1145,9 +1147,9 @@ class MouselookNavigation:
         
         if use_raycast:
             # Note: Auto Depth is useless with ZBrush mode anyway
-            if settings.zbrush_method == 'ZBUFFER':
+            if zbrush_method == 'ZBUFFER':
                 cast_result = self.depth_cast(context, mouse_region, depthcast_radius)
-            elif settings.zbrush_method == 'RAYCAST':
+            elif zbrush_method == 'RAYCAST':
                 with ToggleObjectMode('OBJECT' if is_sculpt_mesh else None):
                     cast_result = self.sv.ray_cast(mouse_region, raycast_radius)
         
@@ -1181,7 +1183,7 @@ class MouselookNavigation:
                 wrk_pos = min(wrk_x, wrk_y)
                 
                 if wrk_pos > self.zbrush_border:
-                    if use_raycast and (settings.zbrush_method == 'SELECTION'):
+                    if use_raycast and (zbrush_method == 'SELECTION'):
                         needs_obj_mode = (context.mode in {
                             'SCULPT', 'SCULPT_CURVES',
                             'SCULPT_GPENCIL', 'SCULPT_GREASE_PENCIL',
@@ -1917,7 +1919,7 @@ def remove_autoreg_keymap(self, context, index=0):
     for i, ark in enumerate(settings.autoreg_keymaps):
         ark.index = i
 
-@addon.Preset("presets/{id}.preset", sorting='NAME', popup='PANEL', title="Keymap presets", options={'INLINE', 'ADD', 'RESET'})
+@addon.Preset("presets/{id}.preset", sorting='NAME', popup='PANEL', title="Keymap presets", options={'INLINE', 'ADD', 'RESET', 'IMPORT', 'EXPORT'})
 class AutoregKeymapPreset:
     _flips = ("orbit_x", "orbit_y", "dolly", "zoom_x", "zoom_y", "zoom_wheel")
     
@@ -2042,6 +2044,13 @@ def draw_view3d_header(self, context):
         row.operator("view3d.mouselook_navigation_toggle_enabled", text="", icon='VIEW3D', depress=is_enabled(context))
         
         # row.popover("VIEW3D_PT_mouselook_navigation_header_popover", text="")
+
+@addon.Panel(idname="VIEW3D_PT_mouselook_navigation_zbrush_method_override_popover", label="Geometry detection override", space_type='CONSOLE', region_type='WINDOW')
+class VIEW3D_PT_mouselook_navigation_zbrush_method_override_popover:
+    def draw(self, context):
+        layout = NestedLayout(self.layout)
+        layout.prop(*settings("zbrush_method_override"), text="")
+        layout.props_enum(*settings("raycast_modes_override"))
 
 @addon.Panel(idname="VIEW3D_PT_mouselook_navigation_keymap_modifiers_popover", label="Modifiers", space_type='CONSOLE', region_type='WINDOW')
 class KeymapModifiersPanel:
@@ -2395,12 +2404,6 @@ class ThisAddonPreferences:
     
     animation_fps: 50.0 | prop("Animation timer FPS", "Animation timer FPS")
     
-    raycast_modes: BlEnums.context_modes_safe | prop("Object modes",
-        "Object modes in which geometry detection is enabled\n"+
-        "(e.g. Raycast and Selection methods are slow when sculpting high-detail meshes, "+
-        "so you might want to disable them for Sculpt mode)",
-        items=[(mode_info.context, mode_info.name, mode_info.name) for mode_info in BlEnums.mode_infos.values()])
-    
     adjust_multires: False | prop("Adjust Multires", "If enabled, and the 'Fast Navigate' option "+
         "in Blender's Sculpt menu is enabled, the sculpt resolution of Multires modifier will be "+
         "set to 1 during the navigation. However, for high-detail meshes, this will cause lag / "+
@@ -2460,6 +2463,29 @@ class ThisAddonPreferences:
         ('SELECTION', "Selection", "WARNING: causes problems in Sculpt mode"),
         ('ZBUFFER', "Z-buffer", "Detects geometry from the current 3D view's depth buffer"),
     ])
+    raycast_modes: BlEnums.context_modes_safe | prop("Object modes",
+        "Object modes in which geometry detection is enabled\n"+
+        "(e.g. Raycast and Selection methods are slow when sculpting high-detail meshes, "+
+        "so you might want to disable them for Sculpt mode)",
+        items=[(mode_info.context, mode_info.name, mode_info.name) for mode_info in BlEnums.mode_infos.values()])
+    
+    zbrush_method_override: 'NONE' | prop("Geometry detection method override", "Which method to use to determine if mouse is over empty space", items=[
+        ('NONE', "Disabled", "Don't use geometry detection (in ZBrush mode, ignores navigation attempts in the central area of viewport)"),
+        ('RAYCAST', "Raycast", "WARNING: causes problems in Sculpt mode"),
+        ('SELECTION', "Selection", "WARNING: causes problems in Sculpt mode"),
+        ('ZBUFFER', "Z-buffer", "Detects geometry from the current 3D view's depth buffer"),
+    ])
+    raycast_modes_override: {} | prop("Object modes for geometry detection override",
+        "Object modes in which geometry detection is enabled\n"+
+        "(e.g. Raycast and Selection methods are slow when sculpting high-detail meshes, "+
+        "so you might want to disable them for Sculpt mode)",
+        items=[(mode_info.context, mode_info.name, mode_info.name) for mode_info in BlEnums.mode_infos.values()])
+    
+    def get_zbrush_method(self, context=None):
+        if context is None: context = bpy.context
+        if context.mode in self.raycast_modes_override:
+            return self.zbrush_method_override
+        return self.zbrush_method
     
     flips: NavigationDirectionFlip | prop()
     
@@ -2583,6 +2609,7 @@ class ThisAddonPreferences:
                     layout.prop_menu_enum(self, "raycast_modes", text="Object modes")
                     with layout.row()(scale_x=0.85):
                         layout.prop(self, "zbrush_radius", text="Radius")
+                    layout.popover(VIEW3D_PT_mouselook_navigation_zbrush_method_override_popover.bl_idname, text="Overrides")
             
             with layout.row()(alignment='LEFT'):
                 layout.label(text="Orbit snap:")
